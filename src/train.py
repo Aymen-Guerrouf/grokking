@@ -7,6 +7,7 @@ import time
 import torch
 
 from src.data import make_dataset
+from src.fourier import freq_energy, sparsity
 from src.model import GrokTransformer
 
 DEFAULTS = dict(p=113, train_frac=0.3, lr=1e-3, wd=1.0, steps=40_000, seed=0,
@@ -55,9 +56,12 @@ def run(**kw):
     def log(step):
         tr_loss, tr_acc = evaluate(model, x_tr, y_tr)
         te_loss, te_acc = evaluate(model, x_te, y_te)
+        e = freq_energy(model.W_E[:cfg["p"]])
         rows.append(dict(step=step, train_loss=tr_loss, train_acc=tr_acc,
                          test_loss=te_loss, test_acc=te_acc,
                          weight_norm=weight_norm(model),
+                         sparsity=sparsity(e),
+                         **{f"e{k}": float(e[k - 1]) for k in range(1, len(e) + 1)},
                          elapsed_s=time.time() - t0))
         return rows[-1]
 

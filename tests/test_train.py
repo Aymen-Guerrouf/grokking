@@ -25,3 +25,11 @@ def test_same_seed_same_log(tmp_path):
     la = [float(r["train_loss"]) for r in read(tmp_path / "a" / a["run"] / "log.csv")]
     lb = [float(r["train_loss"]) for r in read(tmp_path / "b" / b["run"] / "log.csv")]
     assert la == pytest.approx(lb)
+
+
+def test_spectrum_logged(tmp_path):
+    s = run(p=13, train_frac=0.5, steps=20, log_every=10, out=str(tmp_path), device="cpu")
+    rows = read(tmp_path / s["run"] / "log.csv")
+    assert "sparsity" in rows[0] and "e1" in rows[0] and "e6" in rows[0]
+    assert abs(sum(float(rows[0][f"e{k}"]) for k in range(1, 7)) - 1.0) < 1e-6
+
