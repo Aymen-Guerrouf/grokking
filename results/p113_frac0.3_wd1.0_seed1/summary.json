@@ -1,0 +1,21 @@
+{
+  "run": "p113_frac0.3_wd1.0_seed1",
+  "device": "cuda",
+  "t_mem": 200,
+  "t_grok": 13500,
+  "final_train_acc": 1.0,
+  "final_test_acc": 1.0,
+  "total_time_s": 415.46424889564514,
+  "config": {
+    "p": 113,
+    "train_frac": 0.3,
+    "lr": 0.001,
+    "wd": 1.0,
+    "steps": 40000,
+    "seed": 1,
+    "log_every": 100,
+    "save_every": 500,
+    "out": "/kaggle/working/results",
+    "device": null
+  }
+}
