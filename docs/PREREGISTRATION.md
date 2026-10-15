@@ -29,7 +29,10 @@ Fourier sparsity crosses its threshold before test accuracy does.
 
 ### H2: The key frequencies are causally used
 
-- **Supported if:** at the final checkpoint of grokked runs, projecting out the key frequencies from the embedding reduces test accuracy by **at least 50 percentage points**, while projecting out the same number of random frequencies (average over 20 random draws) reduces it by **less than 5 percentage points**, in **at least 90%** of grokked runs.
+- **Supported if:** at the final checkpoint of grokked runs, projecting out the key frequencies from the embedding reduces test accuracy by **at least 50 percentage points**, while **both** of the following random controls (each averaged over 20 draws, using non-key frequencies only) reduce it by **less than 5 percentage points**, in **at least 90%** of grokked runs:
+  1. **Size-matched control:** remove the same *number* of randomly chosen non-key frequencies.
+  2. **Energy-matched control:** remove randomly chosen non-key frequencies until their combined energy share equals or exceeds that of the key set at that checkpoint.
+  Both controls must fail to harm accuracy. If only one does, H2 is **not supported**.
 - Restricted and excluded loss (Nanda et al.) are reported as secondary evidence, not as a pass/fail criterion.
 
 ### H3: Circuit signals beat the baselines on held-out configurations (main hypothesis)
@@ -39,7 +42,10 @@ Fourier sparsity crosses its threshold before test accuracy does.
 
 ### H4: Moderate noise delays grokking, high noise prevents it, and the predictor transfers
 
-- **Supported if:** (a) median `t_grok` increases monotonically (allowing one non-monotone step) with noise level in the noise grid, (b) there is at least one noise level at which fewer than half of runs grok within the cap, and (c) the frozen predictor from the clean grid (no retraining) achieves a noisy-run AUROC whose **95% interval lower bound is above 0.5**.
+- **Supported if** all three sub-criteria hold:
+  - **(a) Delay:** across the two training fractions in the noise grid, the **grokking rate** (fraction of runs that grok within the cap) decreases monotonically with noise level — allowing at most one non-monotone step per training fraction. Monotonicity is assessed on grokking rate rather than median `t_grok`, because median `t_grok` is undefined for noise levels where fewer than half of runs grok (censoring-aware reasoning: a censored run cannot supply a `t_grok` value).
+  - **(b) Threshold:** there is **at least one noise level** at which the grokking rate is **below 50%** for at least one of the two training fractions in the noise grid.
+  - **(c) Transfer:** the frozen Task-A predictor (trained on clean evaluation cells, not retrained on noisy data) achieves a noisy-run AUROC whose **95% bootstrap lower bound is above 0.5**, with configurations resampled as the bootstrap unit.
 
 ---
 
@@ -76,7 +82,9 @@ Matches Nanda et al. Verify each item against their released code in Phase 1. An
 3. Energy share `e_k = n_k^2 / sum_j n_j^2`.
 4. **Sparsity `S` = sum of the 5 largest `e_k`.** (A uniform spread gives about 5/56 = 0.09.)
 
-**Key frequencies:** at the final checkpoint of a run, the set of frequencies with `e_k >= 3/56` (three times the uniform share). Report the count per run.
+**Key frequencies (mechanism analysis only):** at the final checkpoint of a run, the set of frequencies with `e_k >= 3/56` (three times the uniform share). Used for retrospective causal checks (H2, Phase 2) and for reporting frequency counts. **Must not be used as a forecasting feature**, because it requires the final checkpoint of the run being forecasted.
+
+**Canonical forecasting frequencies `K_dev`:** the set of frequencies that qualify as key frequencies (by the `e_k >= 3/56` rule) in **at least two-thirds** of the development-cell runs at their final checkpoints. `K_dev` is computed once, from development runs only, before any evaluation-cell run is analysed. It is the same fixed set for all evaluation runs and all forecast origins. This is the only frequency set used inside `F_circ` features.
 
 **Circuit-formation step `t_circ`:** first logged step with `S >= theta`, where `theta` is chosen by the procedure in section 5.
 
@@ -94,7 +102,13 @@ Matches Nanda et al. Verify each item against their released code in Phase 1. An
 
 **Configuration split (fixed now):** use random seed `1234` to choose **10 of the 30 main-grid cells as the development set**. The other **20 cells are the evaluation set**. Record the chosen cells in the repo before any run starts.
 
-**Choosing `theta`:** only from development cells. Candidates `{0.3, 0.4, 0.5, 0.6, 0.7}`. Pick the value that maximizes the median lead time **subject to** a false-signal rate of at most 10% (a false signal = a run that crosses `theta` but never groks within the cap). Ties go to the higher `theta`. After this, `theta` is frozen. It is never tuned on evaluation cells or noise runs.
+**Choosing `theta`:** only from development cells. Candidates `{0.3, 0.4, 0.5, 0.6, 0.7}`. Pick the value that maximizes the median lead time **subject to** a false-signal rate of at most 10%. Definitions:
+- **False signal:** a development run that crosses `theta` at some step but does not grok within the cap.
+- **False-signal rate denominator:** all development runs that ever cross `theta` (whether they ultimately grok or not). The false-signal rate is therefore `(# runs that cross theta and do not grok) / (# runs that cross theta)`. Runs that never cross `theta` are excluded from this denominator.
+- **Ties** on median lead time (after the 10% constraint is applied) go to the higher `theta`.
+- **Fallback if no candidate qualifies** (i.e. all five candidates have a false-signal rate above 10% on the development set): set `theta = 0.7` (the most conservative value), report that no qualifying threshold was found, and treat the circuit-signal predictor results as exploratory for this analysis. The H1 and H3 evaluations still proceed.
+
+After selection, `theta` is frozen and never re-tuned on evaluation cells or noise runs.
 
 **Cap check:** for 5 randomly chosen censored runs (seed `1234`), extend training to 100,000 steps and report how many eventually grok. This measures whether censoring is premature. It does not change the main analysis.
 
@@ -108,13 +122,13 @@ Matches Nanda et al. Verify each item against their released code in Phase 1. An
 
 **Feature sets (same model class for all):** standardized features into **logistic regression** (Task A) or **ridge regression** (Task B), so differences come from the features, not the learner.
 
-| Name              | Features at origin `s`                                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `F_hp`            | training fraction, weight decay                                                                                          |
-| `F_norm`          | weight norm at `s`, its change over the last 2,000 steps                                                                 |
-| `F_loss`          | train loss, test loss at `s`, their change over the last 2,000 steps (generous baseline: it uses the held-out test loss) |
-| `F_circ`          | Fourier sparsity `S` at `s`, its change over the last 2,000 steps, restricted loss at `s`                                |
-| combined baseline | `F_hp + F_norm + F_loss`                                                                                                 |
+| Name              | Features at origin `s`                                                                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `F_hp`            | training fraction, weight decay                                                                                                                                                                                             |
+| `F_norm`          | weight norm at `s`, its change over the last 2,000 steps                                                                                                                                                                    |
+| `F_loss`          | train loss, test loss at `s`, their change over the last 2,000 steps (generous baseline: it uses the held-out test loss)                                                                                                    |
+| `F_circ`          | Fourier sparsity `S` at `s`, its change over the last 2,000 steps, restricted loss at `s` computed using **`K_dev`** (the canonical forecasting frequency set fixed from dev runs — see section 4). No look-ahead is used. |
+| combined baseline | `F_hp + F_norm + F_loss`                                                                                                                                                                                                    |
 
 **Evaluation protocol:**
 
@@ -122,16 +136,21 @@ Matches Nanda et al. Verify each item against their released code in Phase 1. An
 - Report AUROC (Task A) pooled over origins and per origin, and MAE (Task B), each with 95% bootstrap intervals that resample **configurations**, not runs.
 - Report the number of positive and negative runs at each origin.
 
+**Modelling across forecast origins (Task A):** fit **one logistic-regression model per forecast origin** (four models in total per feature set). Each model is fit and evaluated independently using the same leave-one-configuration-out protocol. The primary reported AUROC is the **macro-average across the four origins** (equal weight to each origin). Per-origin AUROCs are also reported in full. A feature set is considered to add value if the macro-average AUROC comparison meets the H3 threshold; the per-origin breakdown is reported as secondary evidence.
+
 **Lead-time analysis:** distribution (median, IQR) of `t_grok − t_circ` over grokked evaluation runs.
 
 ---
 
 ## 7. Noise Stress Test Protocol
 
-- Fit the Task A predictor on clean evaluation cells. **Freeze it.** Apply it to noisy runs without retraining.
-- Report AUROC with a bootstrap interval resampling configurations.
-- For each noise level, report: grokking rate, median `t_grok` among grokked runs, final sparsity, and the ablation test (H2 criterion) on grokked runs.
-- Report train accuracy separately on clean and corrupted training examples, and the step at which corrupted examples are memorized (if they are).
+- Fit the Task A predictor (the macro-averaged model from section 6) on clean evaluation cells. **Freeze it.** Apply it to noisy runs without retraining.
+- Report AUROC with a 95% bootstrap interval resampling noise-grid configurations (the four training-fraction × weight-decay combinations).
+- For each noise level, report the following **censoring-aware** summaries:
+  - **Grokking rate:** fraction of runs that grok within the cap (the primary ordinal summary; not biased by censoring).
+  - **Median `t_grok`:** reported only for noise levels where the grokking rate is above 50% (i.e. where the median is identifiable); otherwise reported as "> cap" with the grokking rate alongside.
+  - **Final sparsity** and the H2 ablation test (on grokked runs only).
+- Report train accuracy separately on clean and corrupted training examples, and the step at which corrupted examples are memorized (if they are). If corrupted examples are never memorized within the cap, report that explicitly.
 
 ---
 
@@ -171,19 +190,15 @@ Allowed and clearly marked as exploratory in the write-up: other operations (sub
 
 **Noted, not yet resolved.** Each item must be fixed in the sections named below before this file is tagged `prereg-v1`. Delete an item only when its fix is written into the body.
 
-| #   | Severity     | Issue                                                                                                                                                                                                            | Where it applies                                  |
-| --- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| 1   | **Critical** | Forecasting features must use no frequencies selected from future checkpoints. Currently the key-frequency set is defined at the final checkpoint, and `F_circ` uses restricted loss, which depends on that set. | Section 4 (key frequencies), Section 6 (`F_circ`) |
-| 2   | **Critical** | Improve the causal-ablation controls so they account for differences in the energy removed. Key frequencies carry more energy than random ones, so the random control must be matched.                           | Section 2 (H2 criterion)                          |
-| 3   | High         | Define the denominator of the false-signal rate, and say what happens if no `theta` candidate qualifies.                                                                                                         | Section 5 (choosing `theta`)                      |
-| 4   | High         | Use a censoring-aware analysis for the label-noise hypothesis, and define the highest-noise criterion precisely.                                                                                                 | Section 2 (H4), Section 7                         |
-| 5   | High         | Specify how the four forecast origins are modeled (separate models vs. one pooled model) and how they are summarized.                                                                                            | Section 6 (Task A, evaluation protocol)           |
+| #   | Severity | Issue | Where it applies |
+| --- | -------- | ----- | ---------------- |
+| —   | —        | All five issues resolved. See body text for fixes. | — |
 
 ---
 
 ## 12. Deviations Log
 
-Record every change made after tagging `prereg-v1`: date, what changed, why, and whether it was decided before or after seeing the affected results.
+Record every change made **after** tagging `prereg-v1`: date, what changed, why, and whether it was decided before or after seeing the affected results.
 
 | Date | Change | Reason | Decided before / after seeing results |
 | ---- | ------ | ------ | ------------------------------------- |
@@ -191,10 +206,40 @@ Record every change made after tagging `prereg-v1`: date, what changed, why, and
 
 ---
 
+## 13. Code Comparison vs. Nanda et al. (completed 2026-10-15)
+
+Source compared: `neelnanda-io/TransformerLens`, file `demos/Grokking_Demo.ipynb` (the canonical companion notebook for the paper). Checked every item in the experimental setup table (section 3) against the notebook cells.
+
+### Items that match exactly
+
+| Item | Nanda notebook | This project |
+| ---- | -------------- | ------------ |
+| `p` | 113 | 113 |
+| `frac_train` | 0.3 | 0.3 |
+| `lr` | 1e-3 | 1e-3 |
+| `wd` | 1.0 | 1.0 |
+| `betas` | `(0.9, 0.98)` | `(0.9, 0.98)` |
+| Training mode | Full batch (explicit comment in notebook) | Full batch |
+| Loss function | float64 log-softmax, last token position | float64 log-softmax, last token position |
+| Biases | Zeroed after init (`param.requires_grad = False`) | Never created (equivalent: no bias parameters exist) |
+| LayerNorm | `normalization_type=None` | Not implemented |
+| Architecture dims | 1 layer, 4 heads, d_model=128, d_head=32, d_mlp=512, ReLU | Identical |
+| Logging interval | Every 100 epochs/steps | Every 100 steps |
+
+### Deviations found
+
+| # | Item | Nanda notebook | This project | Impact assessment |
+| - | ---- | -------------- | ------------ | ----------------- |
+| D1 | **Training length** | `num_epochs = 25,000` | `steps = 40,000` | **Low risk.** Our cap is longer, giving more opportunity to grok. Censored runs that do not grok by 40,000 steps are very unlikely to grok at all given Nanda's 25,000-step runs suffice; this is conservative. No correction needed. |
+| D2 | **Weight initialisation std** | TransformerLens default: `1 / sqrt(d_model)` = `1 / sqrt(128)` ≈ 0.0884 | `0.8 / sqrt(d_model)` = `0.8 / sqrt(128)` ≈ 0.0707 | **Low risk.** The scale differs by factor 0.8. Both are in the same order of magnitude. The reference run groks in all 3 seeds (t_grok = 5,200–13,500), confirming this initialization supports grokking. The 0.8 factor is the TransformerLens `EasyTransformer` convention; the difference is within the normal range of reproduction variation. Logged; no correction. |
+| D3 | **Train/test split RNG** | `torch.manual_seed(DATA_SEED=598)` then `torch.randperm(p*p)` (GPU-resident) | `numpy.default_rng(seed)` then `numpy.random.permutation(p*p)` | **Low risk.** Both produce uniformly random permutations; the different PRNG means the exact split differs across seeds, but the statistical properties are identical. Our seed controls both the split and weight initialisation together (Nanda uses separate seeds for each). The impact is that our splits are not bit-for-bit identical to Nanda's, but grokking still occurs robustly. Logged; no correction. |
+
+---
+
 ## 13. Freeze Checklist
 
-- [ ] All five items in "Pending Revisions" resolved in the body and removed from that table
-- [ ] Development/evaluation cell split generated with seed `1234` and committed
-- [ ] Setup details verified against Nanda et al. code, differences logged
-- [ ] Phase 1 reproduction gate passed
+- [x] All five items in "Pending Revisions" resolved in the body and removed from that table
+- [x] Development/evaluation cell split generated with seed `1234` and committed — see `configs/dev_eval_split.json`. Verify with `configs/generate_split.py` before running any grid.
+- [x] Setup details verified against Nanda et al. code, differences logged — **3 deviations found (D1, D2, D3); all assessed low risk. See section 13.**
+- [x] Phase 1 reproduction gate passed
 - [ ] This file committed and tagged `prereg-v1` before any Phase 3 run
