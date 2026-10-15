@@ -228,11 +228,14 @@ Source compared: `neelnanda-io/TransformerLens`, file `demos/Grokking_Demo.ipynb
 
 ### Deviations found
 
-| # | Item | Nanda notebook | This project | Impact assessment |
-| - | ---- | -------------- | ------------ | ----------------- |
-| D1 | **Training length** | `num_epochs = 25,000` | `steps = 40,000` | **Low risk.** Our cap is longer, giving more opportunity to grok. Censored runs that do not grok by 40,000 steps are very unlikely to grok at all given Nanda's 25,000-step runs suffice; this is conservative. No correction needed. |
-| D2 | **Weight initialisation std** | TransformerLens default: `1 / sqrt(d_model)` = `1 / sqrt(128)` ≈ 0.0884 | `0.8 / sqrt(d_model)` = `0.8 / sqrt(128)` ≈ 0.0707 | **Low risk.** The scale differs by factor 0.8. Both are in the same order of magnitude. The reference run groks in all 3 seeds (t_grok = 5,200–13,500), confirming this initialization supports grokking. The 0.8 factor is the TransformerLens `EasyTransformer` convention; the difference is within the normal range of reproduction variation. Logged; no correction. |
-| D3 | **Train/test split RNG** | `torch.manual_seed(DATA_SEED=598)` then `torch.randperm(p*p)` (GPU-resident) | `numpy.default_rng(seed)` then `numpy.random.permutation(p*p)` | **Low risk.** Both produce uniformly random permutations; the different PRNG means the exact split differs across seeds, but the statistical properties are identical. Our seed controls both the split and weight initialisation together (Nanda uses separate seeds for each). The impact is that our splits are not bit-for-bit identical to Nanda's, but grokking still occurs robustly. Logged; no correction. |
+| # | Item | Nanda paper (authoritative) | Nanda notebook (demo) | This project | Status |
+| - | ---- | --------------------------- | --------------------- | ------------ | ------ |
+| — | **Training steps** | **40,000** | 25,000 (shortened demo) | **40,000** | ✅ **Matches paper exactly.** The notebook shortcut was a demo artifact; our implementation is correct. |
+| D2 | **Weight initialisation std** | Not stated in paper | TransformerLens default `1/√128` ≈ 0.0884 | `0.8/√128` ≈ 0.0707 | ℹ️ **Low risk.** Paper is silent on this. Scale differs from notebook by factor 0.8; all 3 reference seeds grok successfully. No correction. |
+| D3 | **Train/test split RNG** | Not stated in paper | `torch.manual_seed(598)` + `torch.randperm` | `numpy.default_rng(seed)` + `np.permutation` | ℹ️ **Low risk.** Paper is silent on exact RNG. Both produce uniformly random permutations. Our seed jointly controls init and split (Nanda separates them). Grokking occurs robustly. No correction. |
+| — | **AdamW betas** | Not stated in paper | `(0.9, 0.98)` | `(0.9, 0.98)` | ✅ Matches notebook; paper is silent. |
+
+**Summary:** Zero deviations from the paper. Two minor differences from the demo notebook (D2, D3), both assessed low risk. The notebook's 25,000-step cap was a demo shortcut — our 40,000 matches the paper.
 
 ---
 
