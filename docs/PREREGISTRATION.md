@@ -100,7 +100,7 @@ Matches Nanda et al. Verify each item against their released code in Phase 1. An
 
 **Noise grid:** training fraction `{0.3, 0.5}` x weight decay `{0.3, 1.0}` x label noise `{0%, 1%, 2%, 5%, 10%, 20%}`, 3 seeds each = 72 runs. Noise replaces a training label with a uniformly random _different_ label, on a fixed random subset of training examples chosen per seed. Test labels stay clean. The 0% cells reuse the main-grid runs.
 
-**Configuration split (fixed now):** use random seed `1234` to choose **10 of the 30 main-grid cells as the development set**. The other **20 cells are the evaluation set**. Record the chosen cells in the repo before any run starts.
+**Configuration split (fixed now):** the reference cell (train fraction 0.3, weight decay 1.0, index 13) is **forced into the development set**, because its seeds 0–2 were examined in detail before this pre-registration (the choice of `m = 4` for `K_s` came from it). The other 9 development cells are drawn at random from the remaining 29 cells with `numpy.random.default_rng(1234)`. The remaining 20 cells are the evaluation set. The split is stored in `configs/dev_eval_split.json`, committed before any grid run.
 
 **Choosing `theta`:** only from development cells. Candidates `{0.3, 0.4, 0.5, 0.6, 0.7}`. Pick the value that maximizes the median lead time **subject to** a false-signal rate of at most 10%. Definitions:
 - **False signal:** a development run that crosses `theta` at some step but does not grok within the cap.
