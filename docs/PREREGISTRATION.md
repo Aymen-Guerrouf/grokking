@@ -3,7 +3,7 @@
 - **Project:** Grokking on modular addition, forecasting study
 - **Author:** Aymen
 - **Date written:** 2026-10-12
-- **Status:** DRAFT — no open revisions. Ready to tag `prereg-v1` once this file is committed. After the tag, changes are allowed only through the Deviations log at the bottom.
+- **Status:** READY — no open revisions. Tag this commit as `prereg-v1` before any Phase 3 run. After the tag, changes are allowed only through the Deviations log at the bottom.
 
 **Purpose of this file:** fix the hypotheses, metric definitions, thresholds-selection procedure, grid, baselines, evaluation protocol, and failure criteria _before_ seeing results, so the analysis cannot be tuned to the data. Anything not listed here and done later is labeled **exploratory**.
 
@@ -188,9 +188,9 @@ Allowed and clearly marked as exploratory in the write-up: other operations (sub
 
 ---
 
-## Pending Revisions (from review, 2026-10-12)
+## Resolved Review Items (from review, 2026-10-12)
 
-**Noted, not yet resolved.** Each item must be fixed in the sections named below before this file is tagged `prereg-v1`. Delete an item only when its fix is written into the body.
+**All items resolved.** Each item was fixed in the sections named. This table is kept for audit purposes.
 
 | #   | Severity | Issue | Where it applies |
 | --- | -------- | ----- | ---------------- |
