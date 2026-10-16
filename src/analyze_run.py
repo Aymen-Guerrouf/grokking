@@ -28,9 +28,20 @@ def list_checkpoints(run_dir):
     return sorted(items)
 
 
-def load_model(path, p, device):
-    model = GrokTransformer(p).to(device)
-    model.load_state_dict(torch.load(path, map_location=device))
+def _model_kwargs(cfg):
+    # Backward compatible: old config.json files only have p.
+    return dict(
+        d_model=cfg.get("d_model", 128),
+        n_heads=cfg.get("n_heads", 4),
+        d_head=cfg.get("d_head", 32),
+        d_mlp=cfg.get("d_mlp", 512),
+    )
+
+
+def load_model(path, p, device, cfg=None):
+    kw = _model_kwargs(cfg or {})
+    model = GrokTransformer(p, **kw).to(device)
+    model.load_state_dict(torch.load(path, map_location=device, weights_only=True))
     model.eval()
     return model
 
@@ -41,9 +52,15 @@ def first_cross(df, col, thr):
 
 
 def analyze(run_dir, n_random=20, stride=1, device="cpu", rng_seed=1234):
-    cfg = json.load(open(os.path.join(run_dir, "config.json")))
+    if stride < 1:
+        raise ValueError(f"stride must be >= 1, got {stride}")
+    if n_random < 0:
+        raise ValueError(f"n_random must be >= 0, got {n_random}")
+    with open(os.path.join(run_dir, "config.json")) as f:
+        cfg = json.load(f)
     p = cfg["p"]
-    data = make_dataset(p, cfg["train_frac"], cfg["seed"], device)
+    data = make_dataset(p, cfg["train_frac"], cfg["seed"], device,
+                        noise_frac=cfg.get("noise_frac", 0.0))
     x_te, y_te = data["x_test"], data["y_test"]
 
     ckpts = list_checkpoints(run_dir)
@@ -55,7 +72,7 @@ def analyze(run_dir, n_random=20, stride=1, device="cpu", rng_seed=1234):
 
     # Key frequencies from the FINAL checkpoint. Legitimate for this mechanism
     # analysis only; NOT to be used as a forecasting feature (it looks into the future).
-    final = load_model(ckpts[-1][1], p, device)
+    final = load_model(ckpts[-1][1], p, device, cfg)
     e_final = freq_energy(final.W_E[:p])
     K = key_frequencies(e_final)
     print(f"final key frequencies ({len(K)}): {K}")
@@ -66,7 +83,7 @@ def analyze(run_dir, n_random=20, stride=1, device="cpu", rng_seed=1234):
     rng = np.random.default_rng(rng_seed)
     rows = []
     for step, path in sel:
-        m = load_model(path, p, device)
+        m = load_model(path, p, device, cfg)
         with torch.no_grad():
             test_acc = (m(x_te).argmax(-1) == y_te).float().mean().item()
         e = freq_energy(m.W_E[:p])
@@ -117,7 +134,8 @@ def analyze(run_dir, n_random=20, stride=1, device="cpu", rng_seed=1234):
     t_grok = None
     sp = os.path.join(run_dir, "summary.json")
     if os.path.exists(sp):
-        t_grok = json.load(open(sp)).get("t_grok")
+        with open(sp) as f:
+            t_grok = json.load(f).get("t_grok")
     print(f"\nt_grok from log (100-step resolution): {t_grok}")
     print(f"first checkpoint with test acc >= 95%:   {first_cross(df, 'test_acc', 0.95)}")
     for th in THETAS:
@@ -155,6 +173,7 @@ def plot(df, run_dir, t_grok):
     plt.tight_layout()
     out = os.path.join(run_dir, "analysis.png")
     plt.savefig(out, dpi=150)
+    plt.close()
     print("saved", out)
 
 

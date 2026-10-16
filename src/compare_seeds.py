@@ -5,27 +5,35 @@ import os
 import pandas as pd
 
 from src.analyze_run import list_checkpoints, load_model
-from src.fourier import freq_energy, key_frequencies
+from src.fourier import freq_energy, key_frequencies, sparsity
 
 
 def features(run_dir, steps):
-    cfg = json.load(open(os.path.join(run_dir, "config.json")))
+    with open(os.path.join(run_dir, "config.json")) as f:
+        cfg = json.load(f)
     p = cfg["p"]
-    t_grok = json.load(open(os.path.join(run_dir, "summary.json")))["t_grok"]
+    with open(os.path.join(run_dir, "summary.json")) as f:
+        t_grok = json.load(f).get("t_grok")  # None = censored, kept as-is
     log = pd.read_csv(os.path.join(run_dir, "log.csv")).set_index("step")
     ck = dict(list_checkpoints(run_dir))
+    if not ck:
+        raise SystemExit(f"{run_dir}: no ckpt_*.pt files found")
     missing = [s for s in steps if s not in ck]
     if missing:
         raise SystemExit(f"{run_dir}: no checkpoint for steps {missing}")
-    final_keys = key_frequencies(freq_energy(load_model(ck[max(ck)], p, "cpu").W_E[:p]))
+    missing_log = [s for s in steps if s not in log.index]
+    if missing_log:
+        raise SystemExit(f"{run_dir}: log.csv has no rows for steps {missing_log} "
+                         f"(check log_every)")
+    final_keys = key_frequencies(freq_energy(load_model(ck[max(ck)], p, "cpu", cfg).W_E[:p]))
     rows = []
     for s in steps:
-        e = freq_energy(load_model(ck[s], p, "cpu").W_E[:p])
+        e = freq_energy(load_model(ck[s], p, "cpu", cfg).W_E[:p])
         top4 = (e.topk(4).indices + 1).tolist()
         rows.append(dict(
             run=os.path.basename(run_dir).replace(f"p{p}_", ""),
             t_grok=t_grok, step=s,
-            S=e.topk(5).values.sum().item(),        # pre-registered sparsity
+            S=sparsity(e, k=5),        # pre-registered sparsity
             peak=e.max().item(),                    # largest single-frequency share
             top4=e.topk(4).values.sum().item(),
             n_key=len(key_frequencies(e)),          # key count from THIS checkpoint only

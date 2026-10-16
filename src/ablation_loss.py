@@ -30,16 +30,26 @@ def loss_acc_with_ablation(model, x, y, freqs):
 
 
 def run(run_dir, n_random=5, stride=1, device="cpu", rng_seed=1234):
-    cfg = json.load(open(os.path.join(run_dir, "config.json")))
+    if stride < 1:
+        raise ValueError(f"stride must be >= 1, got {stride}")
+    if n_random < 0:
+        raise ValueError(f"n_random must be >= 0, got {n_random}")
+    with open(os.path.join(run_dir, "config.json")) as f:
+        cfg = json.load(f)
     p = cfg["p"]
-    d = make_dataset(p, cfg["train_frac"], cfg["seed"], device)
+    d = make_dataset(p, cfg["train_frac"], cfg["seed"], device,
+                     noise_frac=cfg.get("noise_frac", 0.0))
     x, y = d["x_test"], d["y_test"]
     ckpts = list_checkpoints(run_dir)
+    if not ckpts:
+        raise SystemExit(f"no ckpt_*.pt files in {run_dir}")
     sel = ckpts[::stride]
     if sel[-1] != ckpts[-1]:
         sel.append(ckpts[-1])
 
-    final = load_model(ckpts[-1][1], p, device)
+    # Retrospective mechanism analysis: K comes from the FINAL checkpoint,
+    # so this must not be used as a forecasting feature (look-ahead).
+    final = load_model(ckpts[-1][1], p, device, cfg)
     K = key_frequencies(freq_energy(final.W_E[:p]))
     print(f"final key frequencies ({len(K)}): {K}")
     if not K:
@@ -49,11 +59,11 @@ def run(run_dir, n_random=5, stride=1, device="cpu", rng_seed=1234):
     rng = np.random.default_rng(rng_seed)
     rows = []
     for step, path in sel:
-        m = load_model(path, p, device)
+        m = load_model(path, p, device, cfg)
         l0, a0 = loss_acc_with_ablation(m, x, y, [])
         lk, ak = loss_acc_with_ablation(m, x, y, K)                  # necessity
         lo, ao = loss_acc_with_ablation(m, x, y, non_key)            # sufficiency: keep only key
-        rr = [loss_acc_with_ablation(m, x, y, rng.choice(non_key, size=len(K), replace=False).tolist())
+        rr = [loss_acc_with_ablation(m, x, y, rng.choice(non_key, size=min(len(K), len(non_key)), replace=False).tolist())
               for _ in range(n_random)]
         rows.append(dict(step=step, loss_none=l0, acc_none=a0, loss_remove_key=lk, acc_remove_key=ak,
                          loss_only_key=lo, acc_only_key=ao,
@@ -82,6 +92,7 @@ def run(run_dir, n_random=5, stride=1, device="cpu", rng_seed=1234):
     plt.tight_layout()
     out = os.path.join(run_dir, "ablation_loss.png")
     plt.savefig(out, dpi=150)
+    plt.close()
     print("saved", out)
     return df
 

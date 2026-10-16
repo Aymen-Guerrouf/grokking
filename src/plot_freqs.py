@@ -12,17 +12,24 @@ from src.fourier import freq_energy, key_frequencies
 
 
 def main(run_dir, steps):
-    p = json.load(open(os.path.join(run_dir, "config.json")))["p"]
+    if not steps:
+        raise SystemExit("no steps given: pass --steps with at least one checkpoint step")
+    with open(os.path.join(run_dir, "config.json")) as f:
+        cfg = json.load(f)
+    p = cfg["p"]
     ckpts = dict(list_checkpoints(run_dir))
+    if not ckpts:
+        raise SystemExit(f"no ckpt_*.pt files in {run_dir}")
     missing = [s for s in steps if s not in ckpts]
     if missing:
-        raise SystemExit(f"no checkpoint for steps {missing}; available are multiples of 500")
-    K = key_frequencies(freq_energy(load_model(ckpts[max(ckpts)], p, "cpu").W_E[:p]))
+        avail = sorted(ckpts)[:10]
+        raise SystemExit(f"no checkpoint for steps {missing}; e.g. available: {avail}")
+    K = key_frequencies(freq_energy(load_model(ckpts[max(ckpts)], p, "cpu", cfg).W_E[:p]))
     n = (p - 1) // 2
     ks = np.arange(1, n + 1)
     fig, axes = plt.subplots(len(steps), 1, figsize=(11, 2.2 * len(steps)), sharex=True)
     for ax, s in zip(np.atleast_1d(axes), steps):
-        e = freq_energy(load_model(ckpts[s], p, "cpu").W_E[:p]).numpy()
+        e = freq_energy(load_model(ckpts[s], p, "cpu", cfg).W_E[:p]).numpy()
         ax.bar(ks, e, color=["C3" if k in K else "C0" for k in ks])
         ax.axhline(1 / n, color="gray", ls=":", lw=0.8)
         ax.set_ylabel(f"step {s}")
@@ -35,6 +42,7 @@ def main(run_dir, steps):
     plt.tight_layout()
     out = os.path.join(run_dir, "freqs.png")
     plt.savefig(out, dpi=150)
+    plt.close()
     print("saved", out)
 
 

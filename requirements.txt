@@ -1,0 +1,8 @@
+# Pinned versions from the working .venv (torch 2.14.1+cu130 CUDA build).
+# CPU-only machines: install torch from https://pytorch.org/get-started/locally/
+# then `pip install -r requirements.txt` for the rest.
+torch==2.14.1
+numpy==2.5.4
+pandas==3.0.6
+matplotlib==3.11.2
+pytest==9.1.1

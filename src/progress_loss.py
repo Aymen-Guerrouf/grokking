@@ -127,9 +127,11 @@ def evaluate_grid(model, tokens, labels, p, batch_size=1024):
     return logits, full_loss, full_acc
 
 
-def run(run_dir, stride=1, device="cuda", batch_size=1024):
+def run(run_dir, stride=1, device=None, batch_size=1024):
     if stride < 1:
         raise ValueError("--stride must be at least 1.")
+    if device is None:
+        device = "cuda" if torch.cuda.is_available() else "cpu"
 
     config_path = os.path.join(run_dir, "config.json")
     with open(config_path) as f:
@@ -157,7 +159,7 @@ def run(run_dir, stride=1, device="cuda", batch_size=1024):
 
     # Select key frequencies from the final embedding spectrum.
     # This is retrospective mechanism analysis, not forecasting.
-    final_model = load_model(checkpoints[-1][1], p, device)
+    final_model = load_model(checkpoints[-1][1], p, device, cfg)
     key_freqs = key_frequencies(freq_energy(final_model.W_E[:p]))
     del final_model
 
@@ -175,7 +177,7 @@ def run(run_dir, stride=1, device="cuda", batch_size=1024):
     rows = []
 
     for step, path in selected:
-        model = load_model(path, p, device)
+        model = load_model(path, p, device, cfg)
 
         with torch.no_grad():
             grid, full_loss, full_acc = evaluate_grid(
@@ -195,6 +197,9 @@ def run(run_dir, stride=1, device="cuda", batch_size=1024):
             reconstruction_error = (
                 restricted + excluded - grid
             ).abs().max().item()
+            if reconstruction_error > 1e-6:
+                print(f"WARNING step {step}: restricted+excluded != grid "
+                      f"(err {reconstruction_error:.2e})", flush=True)
 
             e = freq_energy(model.W_E[:p])
 

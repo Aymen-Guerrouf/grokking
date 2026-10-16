@@ -204,7 +204,8 @@ Record every change made **after** tagging `prereg-v1`: date, what changed, why,
 
 | Date | Change | Reason | Decided before / after seeing results |
 | ---- | ------ | ------ | ------------------------------------- |
-|      |        |        |                                       |
+| 2026-10-16 | `src/train.py`: added `--save_steps` (prereg 9-checkpoint list as default) alongside `save_every`. Old default saved zero checkpoints, making runs un-analyzable. | Infrastructure fix; implements Logging row in section 3. | Before any Phase 3 grid run (only 3 Phase-1 reference runs exist, all predate this code). |
+| 2026-10-16 | `src/train.py`/`src/data.py`: added `noise_frac` (uniform-among-wrong-labels), `train_acc_clean` logging, `t_mem` on clean labels; added model dims (`d_model/n_heads/d_head/d_mlp`) to config and loader; `torch.load(weights_only=True)`; input validation; `requirements.txt`. | Implements prereg sections 3/4/7; fixes determinism docs, loader fragility, torch-2.6 compat. | Before any Phase 3/noise-grid run. |
 
 ---
 
@@ -240,7 +241,7 @@ Sources compared: the paper (Nanda et al., 2023, Section 3 + Appendix A) and the
 - [x] Development/evaluation cell split generated with seed `1234` and committed — see `configs/dev_eval_split.json`. Verify with `configs/generate_split.py` before running any grid.
 - [x] Setup details verified against Nanda et al. paper and notebook — **1 minor difference (D3, split RNG); assessed low risk. See section 13.**
 - [x] Phase 1 reproduction gate passed
-- [ ] This file committed and tagged `prereg-v1` before any Phase 3 run
+- [x] This file committed and tagged `prereg-v1` before any Phase 3 run
 
 ---
 
