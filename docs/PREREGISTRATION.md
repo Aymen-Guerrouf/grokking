@@ -3,7 +3,7 @@
 - **Project:** Grokking on modular addition, forecasting study
 - **Author:** Aymen
 - **Date written:** 2026-10-12
-- **Status:** DRAFT, **not ready to tag** (five open items, see "Pending Revisions"). Becomes final once committed. Commit this file and tag it `prereg-v1` **before** running any Phase 3 grid run. After the tag, changes are allowed only through the Deviations log at the bottom.
+- **Status:** DRAFT — no open revisions. Ready to tag `prereg-v1` once this file is committed. After the tag, changes are allowed only through the Deviations log at the bottom.
 
 **Purpose of this file:** fix the hypotheses, metric definitions, thresholds-selection procedure, grid, baselines, evaluation protocol, and failure criteria _before_ seeing results, so the analysis cannot be tuned to the data. Anything not listed here and done later is labeled **exploratory**.
 
@@ -31,8 +31,8 @@ Fourier sparsity crosses its threshold before test accuracy does.
 
 - **Supported if:** at the final checkpoint of grokked runs, projecting out the key frequencies from the embedding reduces test accuracy by **at least 50 percentage points**, while **both** of the following random controls (each averaged over 20 draws, using non-key frequencies only) reduce it by **less than 5 percentage points**, in **at least 90%** of grokked runs:
   1. **Size-matched control:** remove the same *number* of randomly chosen non-key frequencies.
-  2. **Energy-matched control:** remove randomly chosen non-key frequencies until their combined energy share equals or exceeds that of the key set at that checkpoint.
-  Both controls must fail to harm accuracy. If only one does, H2 is **not supported**.
+  2. **Energy-matched control:** remove randomly chosen non-key frequencies, one at a time in random order, until their combined energy share equals or exceeds that of the key set. **Fallback:** if all non-key frequencies together hold less energy than the key set (which is the normal situation at the final checkpoint, where the key set holds ≥ 96% of the energy), remove all non-key frequencies; the test then becomes whether removing that full non-key complement raises accuracy by more than 5 percentage points (a sufficiency check).
+  Both controls must fail to harm accuracy above the 5 pp threshold. If only one does, H2 is **not supported**.
 - Restricted and excluded loss (Nanda et al.) are reported as secondary evidence, not as a pass/fail criterion.
 
 ### H3: Circuit signals beat the baselines on held-out configurations (main hypothesis)
@@ -61,7 +61,7 @@ Matches Nanda et al. Verify each item against their released code in Phase 1. An
 | Optimizer        | AdamW, `lr=1e-3`, `betas=(0.9, 0.98)`, full-batch                                                                                                          |
 | Reference config | train fraction 0.3, weight decay 1.0                                                                                                                       |
 | Step cap         | **40,000 steps** for all main-grid and noise runs                                                                                                          |
-| Logging          | accuracy, loss, weight norm, Fourier sparsity every **100 steps**; causal checks (ablation, restricted/excluded loss) and checkpoints every **500 steps**  |
+| Logging          | accuracy, loss, weight norm, Fourier sparsity, and the full spectrum `e_1..e_56` every **100 steps** (logged online; no weights saved). Full checkpoints (weights) saved only at steps **{0, 2000, 3000, 5000, 8000, 10000, 13000, 15000, 40000}** — the four forecast origins, the point 2,000 steps before each origin, and the final step. Restricted loss and ablations are computed offline from these checkpoints. |
 | Seeds            | 0, 1, 2 per cell. The seed controls both initialization and the train/test split                                                                           |
 
 **Phase 1 gate (reproduction):** the main grid does not start until the reference config groks (test accuracy ≥ 95% within the cap, train accuracy ≥ 99% earlier) in **at least 2 of 3 seeds**. If not, debug against the original code, log every change, and re-run Phase 1.
@@ -84,7 +84,7 @@ Matches Nanda et al. Verify each item against their released code in Phase 1. An
 
 **Key frequencies (mechanism analysis only):** at the final checkpoint of a run, the set of frequencies with `e_k >= 3/56` (three times the uniform share). Used for retrospective causal checks (H2, Phase 2) and for reporting frequency counts. **Must not be used as a forecasting feature**, because it requires the final checkpoint of the run being forecasted.
 
-**Canonical forecasting frequencies `K_dev`:** the set of frequencies that qualify as key frequencies (by the `e_k >= 3/56` rule) in **at least two-thirds** of the development-cell runs at their final checkpoints. `K_dev` is computed once, from development runs only, before any evaluation-cell run is analysed. It is the same fixed set for all evaluation runs and all forecast origins. This is the only frequency set used inside `F_circ` features.
+**Forecasting frequency set `K_s` (per run, per origin):** the **4 frequencies with the largest energy share `e_k`** in that run's own embedding matrix at origin step `s`. It uses only weights available at step ≤ `s`, so there is no look-ahead. No set is shared across runs, because key frequencies differ from run to run (reference cell seeds ended with {5,17,44,53}, {26,31,50,51}, and {7,10,14,53}). The size 4 is fixed after observing that every reference-cell run ended with exactly 4 key frequencies; it is not tuned on evaluation cells.
 
 **Circuit-formation step `t_circ`:** first logged step with `S >= theta`, where `theta` is chosen by the procedure in section 5.
 
@@ -127,7 +127,7 @@ After selection, `theta` is frozen and never re-tuned on evaluation cells or noi
 | `F_hp`            | training fraction, weight decay                                                                                                                                                                                             |
 | `F_norm`          | weight norm at `s`, its change over the last 2,000 steps                                                                                                                                                                    |
 | `F_loss`          | train loss, test loss at `s`, their change over the last 2,000 steps (generous baseline: it uses the held-out test loss)                                                                                                    |
-| `F_circ`          | Fourier sparsity `S` at `s`, its change over the last 2,000 steps, restricted loss at `s` computed using **`K_dev`** (the canonical forecasting frequency set fixed from dev runs — see section 4). No look-ahead is used. |
+| `F_circ`          | Fourier sparsity `S` at `s`, its change over the last 2,000 steps, and restricted loss at `s`: test loss with every frequency outside **`K_s`** projected out of the embedding (the "keep-only-key" variant in `src/ablation_loss.py`). `K_s` is the top-4 frequencies of that run's own embedding at step `s` — no look-ahead. |
 | combined baseline | `F_hp + F_norm + F_loss`                                                                                                                                                                                                    |
 
 **Evaluation protocol:**
@@ -136,7 +136,9 @@ After selection, `theta` is frozen and never re-tuned on evaluation cells or noi
 - Report AUROC (Task A) pooled over origins and per origin, and MAE (Task B), each with 95% bootstrap intervals that resample **configurations**, not runs.
 - Report the number of positive and negative runs at each origin.
 
-**Modelling across forecast origins (Task A):** fit **one logistic-regression model per forecast origin** (four models in total per feature set). Each model is fit and evaluated independently using the same leave-one-configuration-out protocol. The primary reported AUROC is the **macro-average across the four origins** (equal weight to each origin). Per-origin AUROCs are also reported in full. A feature set is considered to add value if the macro-average AUROC comparison meets the H3 threshold; the per-origin breakdown is reported as secondary evidence.
+**Class-count gate:** AUROC is undefined without both classes. An origin enters the macro-average only if it has **at least 10 positive and 10 negative** evaluation runs (runs already grokked at `s` are excluded before counting). Origins that fail this gate are dropped and explicitly reported as dropped. If fewer than 2 origins pass the gate, H3 is reported as **not evaluable** (not "not supported").
+
+**Modelling across forecast origins (Task A):** fit **one logistic-regression model per forecast origin** (four models in total per feature set). Each model is fit and evaluated independently using the same leave-one-configuration-out protocol. The primary reported AUROC is the **macro-average across origins that pass the class-count gate** (equal weight per origin). Per-origin AUROCs are also reported in full.
 
 **Lead-time analysis:** distribution (median, IQR) of `t_grok − t_circ` over grokked evaluation runs.
 
@@ -208,41 +210,40 @@ Record every change made **after** tagging `prereg-v1`: date, what changed, why,
 
 ## 13. Code Comparison vs. Nanda et al. (completed 2026-10-15)
 
-Source compared: `neelnanda-io/TransformerLens`, file `demos/Grokking_Demo.ipynb` (the canonical companion notebook for the paper). Checked every item in the experimental setup table (section 3) against the notebook cells.
+Sources compared: the paper (Nanda et al., 2023, Section 3 + Appendix A) and the companion notebook `neelnanda-io/TransformerLens/demos/Grokking_Demo.ipynb`.
 
-### Items that match exactly
+### Items verified against the paper
 
-| Item | Nanda notebook | This project |
-| ---- | -------------- | ------------ |
-| `p` | 113 | 113 |
-| `frac_train` | 0.3 | 0.3 |
-| `lr` | 1e-3 | 1e-3 |
-| `wd` | 1.0 | 1.0 |
-| `betas` | `(0.9, 0.98)` | `(0.9, 0.98)` |
-| Training mode | Full batch (explicit comment in notebook) | Full batch |
-| Loss function | float64 log-softmax, last token position | float64 log-softmax, last token position |
-| Biases | Zeroed after init (`param.requires_grad = False`) | Never created (equivalent: no bias parameters exist) |
-| LayerNorm | `normalization_type=None` | Not implemented |
-| Architecture dims | 1 layer, 4 heads, d_model=128, d_head=32, d_mlp=512, ReLU | Identical |
-| Logging interval | Every 100 epochs/steps | Every 100 steps |
+| Item | Paper | This project | Status |
+| ---- | ----- | ------------ | ------ |
+| `p`, task | 113, `(a+b) mod p` | 113, identical | ✅ |
+| Architecture | 1 layer, d=128, 4 heads (d_head=32), MLP=512, ReLU, learned pos. embed., no LayerNorm, no bias, untied embed/unembed | Identical | ✅ |
+| Optimizer | AdamW, lr=1e-3, wd=1.0, full batch | Identical | ✅ |
+| Training length | **40,000 steps** | **40,000 steps** | ✅ |
+| Train fraction | 30% | 0.3 | ✅ |
+| `betas` | Not stated | `(0.9, 0.98)` — matches notebook | ℹ️ Paper silent |
+| Init std | Not stated | `0.8/√128` — matches TransformerLens default (per TL docs: `initializer_range = 0.8/√d_model`) | ✅ No deviation |
 
-### Deviations found
+### Deviation found
 
-| # | Item | Nanda paper (authoritative) | Nanda notebook (demo) | This project | Status |
-| - | ---- | --------------------------- | --------------------- | ------------ | ------ |
-| — | **Training steps** | **40,000** | 25,000 (shortened demo) | **40,000** | ✅ **Matches paper exactly.** The notebook shortcut was a demo artifact; our implementation is correct. |
-| D2 | **Weight initialisation std** | Not stated in paper | TransformerLens default `1/√128` ≈ 0.0884 | `0.8/√128` ≈ 0.0707 | ℹ️ **Low risk.** Paper is silent on this. Scale differs from notebook by factor 0.8; all 3 reference seeds grok successfully. No correction. |
-| D3 | **Train/test split RNG** | Not stated in paper | `torch.manual_seed(598)` + `torch.randperm` | `numpy.default_rng(seed)` + `np.permutation` | ℹ️ **Low risk.** Paper is silent on exact RNG. Both produce uniformly random permutations. Our seed jointly controls init and split (Nanda separates them). Grokking occurs robustly. No correction. |
-| — | **AdamW betas** | Not stated in paper | `(0.9, 0.98)` | `(0.9, 0.98)` | ✅ Matches notebook; paper is silent. |
+| # | Item | Paper / notebook | This project | Status |
+| - | ---- | ---------------- | ------------ | ------ |
+| D3 | **Train/test split RNG** | Notebook: `torch.manual_seed(598)` + `torch.randperm`; paper silent on exact RNG | `numpy.default_rng(seed)` + `np.permutation`; seed jointly controls init and split | ℹ️ **Low risk.** Both produce uniformly random permutations. Grokking occurs robustly across all 3 reference seeds. No correction. |
 
-**Summary:** Zero deviations from the paper. Two minor differences from the demo notebook (D2, D3), both assessed low risk. The notebook's 25,000-step cap was a demo shortcut — our 40,000 matches the paper.
+**Summary:** Zero deviations from the paper. One minor difference from the demo notebook (D3), assessed low risk.
 
 ---
 
-## 13. Freeze Checklist
+## 14. Freeze Checklist
 
-- [x] All five items in "Pending Revisions" resolved in the body and removed from that table
+- [x] All open revisions resolved in the body
 - [x] Development/evaluation cell split generated with seed `1234` and committed — see `configs/dev_eval_split.json`. Verify with `configs/generate_split.py` before running any grid.
-- [x] Setup details verified against Nanda et al. code, differences logged — **3 deviations found (D1, D2, D3); all assessed low risk. See section 13.**
+- [x] Setup details verified against Nanda et al. paper and notebook — **1 minor difference (D3, split RNG); assessed low risk. See section 13.**
 - [x] Phase 1 reproduction gate passed
 - [ ] This file committed and tagged `prereg-v1` before any Phase 3 run
+
+---
+
+## 15. Pre-registered Secondary Analysis (optional)
+
+**Within-cell ranking:** for each evaluation cell, compute the **Spearman rank correlation** across its 3 seeds between each feature set's predicted score at a given origin and `log10(t_grok)` (censored runs assigned `t_grok = cap + 1`). Average the Spearman ρ over evaluation cells and over grokking origins. `F_hp` cannot separate seeds within a cell (identical hyperparameters), so this analysis specifically tests whether circuit features add within-cell discriminability. Report alongside Task B MAE. This analysis is pre-registered and labeled as secondary.
