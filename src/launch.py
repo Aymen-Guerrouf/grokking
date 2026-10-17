@@ -44,12 +44,15 @@ def main():
     ap.add_argument("--steps", type=int, default=40000)
     ap.add_argument("--p", type=int, default=113)
     ap.add_argument("--out", default="/kaggle/working/results")
+    ap.add_argument("--fracs", type=float, nargs="+", default=None, help="only cells with these train fractions")
     ap.add_argument("--limit", type=int, default=0, help="run only the first N jobs (quick test)")
     ap.add_argument("--dry_run", action="store_true")
     args = ap.parse_args()
 
     with open(args.split) as fh:
         cells = json.load(fh)[f"{args.which}_cells"]
+    if args.fracs:
+        cells = [c for c in cells if c["train_frac"] in args.fracs]
     jobs = [(run_name(args.p, c["train_frac"], c["weight_decay"], s),
              c["train_frac"], c["weight_decay"], s) for c in cells for s in args.seeds]
     if args.limit:
