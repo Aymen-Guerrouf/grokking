@@ -206,6 +206,7 @@ Record every change made **after** tagging `prereg-v1`: date, what changed, why,
 | ---- | ------ | ------ | ------------------------------------- |
 | 2026-10-16 | `src/train.py`: added `--save_steps` (prereg 9-checkpoint list as default) alongside `save_every`. Old default saved zero checkpoints, making runs un-analyzable. | Infrastructure fix; implements Logging row in section 3. | Before any Phase 3 grid run (only 3 Phase-1 reference runs exist, all predate this code). |
 | 2026-10-16 | `src/train.py`/`src/data.py`: added `noise_frac` (uniform-among-wrong-labels), `train_acc_clean` logging, `t_mem` on clean labels; added model dims (`d_model/n_heads/d_head/d_mlp`) to config and loader; `torch.load(weights_only=True)`; input validation; `requirements.txt`. | Implements prereg sections 3/4/7; fixes determinism docs, loader fragility, torch-2.6 compat. | Before any Phase 3/noise-grid run. |
+| 2026-10-17 | θ selection executed per §5 on the 30 dev runs (no code change): θ=0.3 chosen (max median lead 850; no ties). Observation: the false-signal gate did not bind — no censored dev run crossed any candidate θ (their max S ≤ 0.28 < 0.3), so FSR was 0 for all candidates and the ≤10% constraint/fallback never applied. | Prereg §5 outcome recorded for audit; relevant to interpretation of large lead times at θ=0.3. | Outcome of the preregistered procedure on dev cells; before any eval/noise run. |
 
 ---
 

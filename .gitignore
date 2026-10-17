@@ -1,4 +1,9 @@
 .venv/
 __pycache__/
-results/checkpoints/    
+results/checkpoints/
 *.pt
+results_dev/
+results_eval/
+dev_runs.zip
+eval_batch_a.zip
+eval_batch_b.zip

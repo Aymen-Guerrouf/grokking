@@ -1,0 +1,47 @@
+{
+  "theta": 0.3,
+  "reason": "max median lead subject to false-signal rate <= 10%, ties to higher theta",
+  "selected_on": "dev cells only",
+  "table": [
+    {
+      "theta": 0.3,
+      "n_cross": 18,
+      "n_false": 0,
+      "false_signal_rate": 0.0,
+      "median_lead": 850.0,
+      "eligible": true
+    },
+    {
+      "theta": 0.4,
+      "n_cross": 18,
+      "n_false": 0,
+      "false_signal_rate": 0.0,
+      "median_lead": 500.0,
+      "eligible": true
+    },
+    {
+      "theta": 0.5,
+      "n_cross": 15,
+      "n_false": 0,
+      "false_signal_rate": 0.0,
+      "median_lead": -100,
+      "eligible": true
+    },
+    {
+      "theta": 0.6,
+      "n_cross": 15,
+      "n_false": 0,
+      "false_signal_rate": 0.0,
+      "median_lead": -300,
+      "eligible": true
+    },
+    {
+      "theta": 0.7,
+      "n_cross": 15,
+      "n_false": 0,
+      "false_signal_rate": 0.0,
+      "median_lead": -600,
+      "eligible": true
+    }
+  ]
+}

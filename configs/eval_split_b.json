@@ -1,0 +1,40 @@
+{
+  "description": "Eval cells batch B (operational split of the 20 eval cells for Kaggle time limits; the eval set itself is unchanged, per PREREGISTRATION section 5).",
+  "eval_cells": [
+    {
+      "index": 18,
+      "train_frac": 0.4,
+      "weight_decay": 1.0
+    },
+    {
+      "index": 19,
+      "train_frac": 0.4,
+      "weight_decay": 3.0
+    },
+    {
+      "index": 20,
+      "train_frac": 0.5,
+      "weight_decay": 0.0
+    },
+    {
+      "index": 24,
+      "train_frac": 0.5,
+      "weight_decay": 3.0
+    },
+    {
+      "index": 26,
+      "train_frac": 0.7,
+      "weight_decay": 0.1
+    },
+    {
+      "index": 27,
+      "train_frac": 0.7,
+      "weight_decay": 0.3
+    },
+    {
+      "index": 28,
+      "train_frac": 0.7,
+      "weight_decay": 1.0
+    }
+  ]
+}
